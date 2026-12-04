@@ -6,8 +6,10 @@ A campus bulletin board for university students to share events, clubs, announce
 **Course:** CS 408 — Full Stack Web Development  
 **Application address:** http://18.237.129.155/
 
-Checkpoint 6 is deployed on EC2. The live update and automatic startup after a
-reboot were verified on November 20, 2026.
+Checkpoint 7 completes local validation, dependency fixes, and documentation.
+EC2 still runs the Checkpoint 6 deployment, whose automatic startup after reboot
+was verified on November 20, 2026. The Checkpoint 7 dependency updates have not
+been deployed yet.
 
 ## Tech stack
 
@@ -25,17 +27,37 @@ Each Git tag is a snapshot of the entire project at that checkpoint.
 | [cp4](https://github.com/CarsonRasmussen/UniversityBulletinBoard/tree/cp4) | Edit and delete your own posts, with controller permissions and optional image replacement/removal. |
 | [cp5](https://github.com/CarsonRasmussen/UniversityBulletinBoard/tree/cp5) | Search, category filters, comments, likes, popular posts, and personal saved/liked lists. |
 | `cp6` | Installation/configuration scripts, protected production settings, deployment backups, and verified EC2 startup after reboot. |
+| `cp7` | Final automated validation, browser coverage, dependency security updates, CI fixes, and installation/configuration documentation. |
 
-The current version includes Checkpoints 1–6. The homepage shows the four most-liked posts, with newer posts first when like counts tie.
+The current version includes Checkpoints 1–7. The homepage shows the four most-liked posts, with newer posts first when like counts tie.
 
 ## Requirements
 
 - Ruby **4.0.2** (see `.ruby-version`)
-- Bundler (`gem install bundler`)
+- Bundler **4.0.6** (`gem install bundler -v 4.0.6`)
 - Git and Bash; Windows users can use Git Bash
-- On Linux: build tools and development headers for OpenSSL, YAML, zlib, and SQLite
+- On Linux: build tools and development headers for OpenSSL, YAML, zlib, SQLite, and libvips
+- For deployment tests only: Python **3.12+**
+- For browser tests only: Google Chrome; Selenium obtains its matching driver on first use
 
 Ruby and Bundler must be installed before running `start.sh`. The script installs application gems, prepares the database, and starts Rails.
+
+On Windows, install Ruby 4.0.2 with its Devkit and Git for Windows. Run the Bash
+commands below in **Git Bash**, with Ruby and Bundler on `PATH`. The optional email
+launcher uses PowerShell. On Ubuntu, install native dependencies before installing
+Ruby 4.0.2 and Bundler:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y build-essential git curl libssl-dev libyaml-dev zlib1g-dev libsqlite3-dev libvips-dev
+ruby --version
+gem install bundler -v 4.0.6
+```
+
+The EC2 installer below builds the required Ruby version automatically. The gem
+lockfile supports Windows x64 and Linux x86_64. Internet access is needed for gem
+installation and the Bootstrap stylesheet; first-time browser tests also download
+a driver. No Node.js installation is required.
 
 ## Run locally
 
@@ -50,7 +72,9 @@ Open **http://localhost:3000**. Press **Ctrl + C** to stop the server.
 If port 3000 is occupied, run `PORT=3100 ./start.sh` in Bash. The server and
 local verification links will both use port 3100.
 
-To inspect a previous checkpoint, use `git checkout cp1`, `git checkout cp2`, or `git checkout cp3` with a clean working tree. Each tag contains its own version of the application and README. The instructions below describe the current working version.
+To inspect a previous checkpoint, use `git checkout cp1` through `git checkout cp6`
+with a clean working tree. Return with `git switch main`. Each tag contains its own
+application and README. The instructions below describe the current working version.
 
 ## Student accounts
 
@@ -94,7 +118,45 @@ bundle install
 bundle exec rails db:prepare
 RAILS_ENV=test bundle exec rails db:prepare
 bundle exec rails test
+bundle exec rails test:system
+python -m unittest discover -s test -p deployment_test.py -v
+bundle exec rubocop
+bundle exec brakeman --no-pager
+bundle exec bundler-audit check --update
+bundle exec ruby bin/importmap audit
 ```
+
+Run the Rails suites sequentially: they use `storage/test.sqlite3`. Tests default
+to one worker to avoid concurrent SQLite writes. They use synthetic accounts and
+test email delivery; they do not send real messages or access EC2. Browser tests
+use headless Chrome and save failure screenshots in `tmp/screenshots`.
+
+### Checkpoint 7 validation (December 3, 2026)
+
+- All 48 Rails integration/controller tests passed: **774 assertions**.
+- The headless Chrome student journey passed: **1 test / 21 assertions**, covering
+  signup, signed email confirmation, login, image upload/display, likes, saves,
+  comments, editing, search/filtering, canceling and confirming deletion, and logout.
+- All **13 isolated deployment tests** passed.
+- RuboCop passed; Brakeman reported no security warnings. Updated locked gems
+  passed `bundler-audit`; the importmap audit reported no vulnerable packages.
+- A source copy without existing databases, credentials, or uploads successfully
+  ran `./start.sh` and served the empty posts page. An isolated production copy
+  prepared its databases, compiled assets, served health and HTTPS page requests,
+  enforced HTTPS redirects, and loaded the queue schema.
+- The CI workflow now covers `main` pushes, uses portable Ruby/Bundler commands,
+  and runs deployment tests in addition to Rails and browser tests. Its hosted
+  GitHub Actions execution has not been verified for these unpushed changes.
+
+Rails was updated to 8.1.4.1 and affected dependencies were refreshed within the
+application's supported versions. Image processing moved to the patched 2.2 series;
+see the [maintainer's advisory](https://github.com/janko/image_processing/security/advisories/GHSA-jm85-wxjw-3vv5).
+Keep `Gemfile.lock` with the source so reviewers install the tested versions.
+
+These are local checks. Real SMTP delivery and authenticated live-site flows were
+not retested for Checkpoint 7. Deploy the reviewed updates using the EC2 instructions
+before claiming the live site runs Checkpoint 7. No commit, push, or `cp7` tag is
+created automatically by testing or deployment.
 
 Tests cover student accounts, email delivery failures, post creation permissions, required fields, category validation, image uploads and retrieval, invalid images, escaped post content, and pagination. Checkpoint 4 adds direct-request authorization checks, successful and failed edits, image retention/replacement/removal, and deletion with dependent-record and upload cleanup. Tests do not send real emails.
 
@@ -277,9 +339,21 @@ deployment; their automated Rails tests passed. Deployment and Git publishing ar
 ### First-time server setup
 
 1. Allow SSH from your IP and web traffic on the required HTTP/HTTPS ports.
-2. Copy the project to EC2 and run this on the server:
+2. From the local project directory in Bash, upload a package that excludes local
+   databases, uploads, and secrets. Replace the key path and hostname:
 
    ```bash
+   bash deploy/package.sh /tmp/bulletin-board-setup.tar.gz
+   scp -i /path/to/key.pem /tmp/bulletin-board-setup.tar.gz ubuntu@YOUR_EC2_HOST:bulletin-board-setup.tar.gz
+   ssh -i /path/to/key.pem ubuntu@YOUR_EC2_HOST
+   ```
+
+   In that SSH session, extract the setup source and install server prerequisites:
+
+   ```bash
+   mkdir -p ~/bulletin-board-setup
+   tar -xzf ~/bulletin-board-setup.tar.gz -C ~/bulletin-board-setup
+   cd ~/bulletin-board-setup
    sudo bash deploy/setup-ec2.sh
    ```
 
@@ -294,6 +368,16 @@ deployment; their automated Rails tests passed. Deployment and Git publishing ar
    Preserve the generated `SECRET_KEY_BASE` and add the settings from `deploy/bulletin-board.env.example`. Set `APP_HOST` to the public hostname or IP without a scheme or path. Configure the sender and SMTP credentials. Local email settings do not transfer automatically to EC2.
 
 4. Configure a valid TLS certificate and nginx HTTPS support before setting `APP_PROTOCOL=https`. The included nginx configuration serves HTTP only. The current class demo uses HTTP: use a unique test password, and enable HTTPS before collecting real account credentials.
+
+5. Exit SSH and run the deployment command from the local project directory:
+
+   ```bash
+   bash deploy/deploy.sh -h YOUR_EC2_HOST -i /path/to/key.pem
+   ```
+
+   Setup enables the services but does not start an unconfigured Rails app.
+   Deployment installs the application into `/var/www/university-bulletin-board`,
+   prepares it, and starts it. Keep the SSH key outside the repository.
 
 ### Update an existing EC2 installation for Checkpoints 3–6
 
@@ -446,8 +530,44 @@ network rules before deciding to restore a backup.
 
 ## Configuration and data
 
+| Setting | Local development | EC2 production |
+| --- | --- | --- |
+| `RAILS_ENV` | Defaults to `development` | Set to `production` by systemd |
+| `PORT` / `APP_PORT` | Defaults to `3000`; `start.sh` keeps email link port aligned | Rails listens on loopback port 3000 behind nginx; public links use the host/protocol |
+| `APP_HOST` | Defaults to `localhost` | Required public hostname or IP, without scheme/path/port |
+| `APP_PROTOCOL` | Local links use HTTP | `http` or `https`, matching nginx |
+| `MAIL_FROM` | Only needed for SMTP | Required sender address |
+| `SMTP_ADDRESS`, `SMTP_PORT` | Unset address uses files in `tmp/mails`; SMTP port defaults to 587 | Required SMTP host/port |
+| `SMTP_USERNAME`, `SMTP_PASSWORD` | Set by the private email launcher when used | Required in root-owned `/etc/bulletin-board.env` |
+| `SECRET_KEY_BASE` | Managed by Rails locally | Generated by setup; preserve across deployments |
+| `SOLID_QUEUE_IN_PUMA` | Not needed for basic local use | `true`; defaulted by the provided service |
+
+The app does not automatically load `.env` files. Set process environment variables
+locally or use the provided launcher. On EC2, systemd loads `/etc/bulletin-board.env`.
+
 - Keep `/etc/bulletin-board.env` root-owned with permissions `600`.
 - Never commit app passwords, `.env` files, SSH private keys, or `config/master.key`.
 - Exclude these files from shared ZIP archives too; `.gitignore` does not control manually created ZIPs.
 - Back up `storage/` before migrations or deployment changes that affect data.
 - Local and EC2 databases are separate. Local accounts do not automatically appear on the live site.
+
+## Troubleshooting and final review
+
+| Symptom | What to check |
+| --- | --- |
+| Ruby version mismatch | Run `ruby --version` in the same terminal and install the version in `.ruby-version`. |
+| Port occupied or server already running | Stop the earlier Rails process with Ctrl+C, or use `PORT=3100 ./start.sh`. Do not stop unrelated processes. |
+| No local verification message in the inbox | Without SMTP, read `tmp/mails`; file delivery does not send mail. |
+| SMTP authentication failure | Confirm the sender/username match and use the provider's app password; restart Rails after changing settings. |
+| Verification link points to localhost on EC2 | Correct `APP_HOST` and `APP_PROTOCOL`, restart the service, and request a new link. |
+| Upload rejected | Use JPEG, PNG, or WebP, no larger than 5 MB; select the file again after a validation error. |
+| nginx rejects an upload | Check `client_max_body_size 6m` in the active HTTP/HTTPS server block, then validate and reload nginx. |
+| SQLite locked while testing | Stop overlapping test runs and run the suites sequentially. Do not delete a database to fix a lock. |
+| Browser test cannot start | Install Chrome and allow Selenium's initial driver download; inspect `tmp/screenshots` and test output. |
+| EC2 preparation or startup fails | Follow the failed-deployment recovery steps above; preserve backups and the environment file. |
+
+Before final submission, run all validation commands, then check real email
+delivery and one image post on the intended submission site. Verify both accepted
+university domains, signed-out permissions, edit/delete ownership, search, comments,
+likes, and saves. Commit the reviewed changes, create the required checkpoint tag,
+and push the commit and tag when ready. Publishing Git changes does not deploy EC2.
