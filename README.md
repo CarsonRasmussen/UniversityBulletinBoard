@@ -6,10 +6,11 @@ A campus bulletin board for university students to share events, clubs, announce
 **Course:** CS 408 — Full Stack Web Development  
 **Application address:** http://18.237.129.155/
 
-Checkpoint 7 completes local validation, dependency fixes, and documentation.
-EC2 still runs the Checkpoint 6 deployment, whose automatic startup after reboot
-was verified on November 20, 2026. The Checkpoint 7 dependency updates have not
-been deployed yet.
+Checkpoint 7 completes validation, dependency fixes, and documentation. It was
+deployed to EC2 on December 4, 2026, including an explicit `ruby-vips` dependency
+and an image-processing regression test. Public pages, services, and preserved
+data were verified. Automatic startup after reboot was verified for Checkpoint 6
+on November 20, 2026.
 
 ## Tech stack
 
@@ -131,9 +132,10 @@ to one worker to avoid concurrent SQLite writes. They use synthetic accounts and
 test email delivery; they do not send real messages or access EC2. Browser tests
 use headless Chrome and save failure screenshots in `tmp/screenshots`.
 
-### Checkpoint 7 validation (December 3, 2026)
+### Checkpoint 7 validation (December 3–4, 2026)
 
-- All 48 Rails integration/controller tests passed: **774 assertions**.
+- All 49 Rails integration/controller tests passed: **778 assertions**, including
+  actual image analysis and resizing with libvips.
 - The headless Chrome student journey passed: **1 test / 21 assertions**, covering
   signup, signed email confirmation, login, image upload/display, likes, saves,
   comments, editing, search/filtering, canceling and confirming deletion, and logout.
@@ -153,10 +155,11 @@ application's supported versions. Image processing moved to the patched 2.2 seri
 see the [maintainer's advisory](https://github.com/janko/image_processing/security/advisories/GHSA-jm85-wxjw-3vv5).
 Keep `Gemfile.lock` with the source so reviewers install the tested versions.
 
-These are local checks. Real SMTP delivery and authenticated live-site flows were
-not retested for Checkpoint 7. Deploy the reviewed updates using the EC2 instructions
-before claiming the live site runs Checkpoint 7. No commit, push, or `cp7` tag is
-created automatically by testing or deployment.
+The automated suites ran locally. The December 4 EC2 deployment also verified
+public page responses, running Rails/nginx/queue services, the deployed dependency
+lockfile, and existing data against its backup. Real SMTP delivery and authenticated
+live-site flows were not retested. No commit, push, or checkpoint tag is created
+automatically by testing or deployment.
 
 Tests cover student accounts, email delivery failures, post creation permissions, required fields, category validation, image uploads and retrieval, invalid images, escaped post content, and pagination. Checkpoint 4 adds direct-request authorization checks, successful and failed edits, image retention/replacement/removal, and deletion with dependent-record and upload cleanup. Tests do not send real emails.
 

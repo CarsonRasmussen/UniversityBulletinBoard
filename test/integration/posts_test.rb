@@ -139,6 +139,16 @@ class PostsTest < ActionDispatch::IntegrationTest
     assert_equal 5.megabytes, Post.last.image.blob.byte_size
   end
 
+  test "uploaded images can be analyzed and resized with the installed backend" do
+    campus_post = @student.posts.create!(post_attributes.merge(image: upload))
+    campus_post.image.analyze
+    metadata = campus_post.image.blob.reload.metadata
+    assert metadata["analyzed"]
+    assert_operator metadata.fetch("width"), :>, 0
+    variant = campus_post.image.variant(resize_to_limit: [ 1, 1 ]).processed
+    assert_equal 1, Vips::Image.new_from_buffer(variant.download, "").width
+  end
+
   test "nonimages disguised as images and oversized images are rejected" do
     login
     [ upload(data: "<html>not an image</html>", filename: "fake.png"),
