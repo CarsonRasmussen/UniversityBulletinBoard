@@ -10,3 +10,4 @@ config/credentials.yml.enc diff=rails_credentials
 
 # Keep Bash scripts runnable after checkout on Windows and Linux.
 *.sh text eol=lf
+*.sha256 text eol=lf

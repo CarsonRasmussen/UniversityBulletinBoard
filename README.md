@@ -32,35 +32,13 @@ Each Git tag is a snapshot of the entire project at that checkpoint.
 
 The current version includes Checkpoints 1–7. The homepage shows the four most-liked posts, with newer posts first when like counts tie.
 
-## Requirements
-
-- Ruby **4.0.2** (see `.ruby-version`)
-- Bundler **4.0.6** (`gem install bundler -v 4.0.6`)
-- Git and Bash; Windows users can use Git Bash
-- On Linux: build tools and development headers for OpenSSL, YAML, zlib, SQLite, and libvips
-- For deployment tests only: Python **3.12+**
-- For browser tests only: Google Chrome; Selenium obtains its matching driver on first use
-
-Ruby and Bundler must be installed before running `start.sh`. The script installs application gems, prepares the database, and starts Rails.
-
-On Windows, install Ruby 4.0.2 with its Devkit and Git for Windows. Run the Bash
-commands below in **Git Bash**, with Ruby and Bundler on `PATH`. The optional email
-launcher uses PowerShell. On Ubuntu, install native dependencies before installing
-Ruby 4.0.2 and Bundler:
-
-```bash
-sudo apt-get update
-sudo apt-get install -y build-essential git curl libssl-dev libyaml-dev zlib1g-dev libsqlite3-dev libvips-dev
-ruby --version
-gem install bundler -v 4.0.6
-```
-
-The EC2 installer below builds the required Ruby version automatically. The gem
-lockfile supports Windows x64 and Linux x86_64. Internet access is needed for gem
-installation and the Bootstrap stylesheet; first-time browser tests also download
-a driver. No Node.js installation is required.
-
 ## Run locally
+
+### Ubuntu
+
+Use Ubuntu 24.04 x86_64 with Git, internet access, and a user who can run
+`sudo` for missing system packages. After cloning, the only startup command is
+`./start.sh`. Run it as your normal user.
 
 ```bash
 git clone https://github.com/CarsonRasmussen/UniversityBulletinBoard.git
@@ -69,6 +47,42 @@ cd UniversityBulletinBoard
 ```
 
 Open **http://localhost:3000**. Press **Ctrl + C** to stop the server.
+
+On the first run, the script checks Ubuntu packages and uses APT to install
+missing build tools, libraries, SQLite, and libvips. Enter your sudo password if
+prompted. It checks Ruby against `.ruby-version` (4.0.2). If needed, it downloads
+the official source, checks the SHA-256 digest, and builds Ruby under
+`~/.local/share/university-bulletin-board/` (or `$XDG_DATA_HOME` if set).
+Compilation can take several minutes. The system Ruby stays in place.
+
+The script installs Bundler 4.0.6 from the version recorded in `Gemfile.lock`
+if needed, installs missing gems into `vendor/bundle` by default, prepares SQLite,
+and starts Rails on the loopback interface. Later runs reuse installed packages,
+Ruby, Bundler, and gems and apply pending migrations. If a step fails, fix the
+reported problem and rerun `./start.sh`. The script does not change your shell
+profile or configure production services.
+
+### Windows Git Bash
+
+Install Git for Windows and RubyInstaller **Ruby+Devkit 4.0.2 x64**. Enable Ruby
+on `PATH` and complete the MSYS2/MinGW toolchain setup with `ridk install`.
+In a RubyInstaller command prompt, install Bundler and the UCRT64 libvips package
+if missing.
+
+```powershell
+gem install bundler -v 4.0.6
+ridk exec pacman -S --needed mingw-w64-ucrt-x86_64-libvips
+```
+
+Open a new **Git Bash** terminal, clone the repository as above, and run
+`./start.sh` from the project root. The script checks Ruby and Bundler, installs
+missing application gems, prepares SQLite, and starts Rails. Windows system
+dependencies are installed manually. The optional real email launcher uses PowerShell.
+
+### Local options
+
+No SMTP credentials are needed for local file delivery. Internet access is needed
+for the Bootstrap stylesheet. Node.js is not required.
 
 If port 3000 is occupied, run `PORT=3100 ./start.sh` in Bash. The server and
 local verification links will both use port 3100.
@@ -114,20 +128,36 @@ Register or request a new verification email. Existing files in `tmp/mails` are 
 
 ## Automated tests
 
+After the first successful startup, stop Rails with Ctrl+C. Install Python 3.12+
+for deployment tests and Chrome for browser tests. Selenium downloads a matching
+driver on first use. Run all three suites in Bash (Git Bash on Windows).
+
 ```bash
-bundle install
-bundle exec rails db:prepare
-RAILS_ENV=test bundle exec rails db:prepare
-bundle exec rails test
-bundle exec rails test:system
-python -m unittest discover -s test -p deployment_test.py -v
+bash test.sh
+```
+
+From another directory, use `bash "/path/to/UniversityBulletinBoard/test.sh"`.
+The script prepares the test database, then runs Rails tests, headless Chrome
+tests, and Python deployment tests in order. It stops at the first failure and
+prints **All tests passed!** only when all three succeed.
+
+Optional style and security checks run separately. On Ubuntu, first select the
+same Ruby and gems for direct Bundler commands in the current shell.
+
+```bash
+required_ruby=4.0.2
+source script/ubuntu-ruby.sh
+use_user_bundler
+```
+
+```bash
 bundle exec rubocop
 bundle exec brakeman --no-pager
 bundle exec bundler-audit check --update
 bundle exec ruby bin/importmap audit
 ```
 
-Run the Rails suites sequentially: they use `storage/test.sqlite3`. Tests default
+Both Rails suites use `storage/test.sqlite3`. Tests default
 to one worker to avoid concurrent SQLite writes. They use synthetic accounts and
 test email delivery; they do not send real messages or access EC2. Browser tests
 use headless Chrome and save failure screenshots in `tmp/screenshots`.
@@ -257,7 +287,7 @@ post is preserved, then save a valid change and delete a test post.
 This checkpoint uses existing tables and requires no new migrations or services.
 Existing upload storage, email settings, and deployment scripts remain applicable.
 
-Run the full suite with `bundle exec rails test`, or only the new coverage with:
+Run all suites with `bash test.sh`. To run only the Checkpoint 5 tests, use
 
 ```bash
 bundle exec rails test test/integration/post_discovery_test.rb test/integration/post_interactions_test.rb

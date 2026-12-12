@@ -29,8 +29,7 @@ if [ "$(/usr/local/bin/ruby -e 'print RUBY_VERSION' 2>/dev/null || true)" != "4.
     -o ruby-4.0.2.tar.gz
 
   # https://www.ruby-lang.org/en/news/2026/03/16/ruby-4-0-2-released/
-  echo "4618db85bb9ec04d8152d0099db488694a3d3c4f52106625e4ad547f1318db87  ruby-4.0.2.tar.gz" \
-    | sha256sum -c -
+  sha256sum -c "$SCRIPT_DIR/../script/ruby-4.0.2.sha256"
 
   tar -xzf ruby-4.0.2.tar.gz
   cd ruby-4.0.2
